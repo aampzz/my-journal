@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>My Journal</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #0f0f0f;
+    --bg2: #1a1a1a;
+    --bg3: #242424;
+    --border: #2e2e2e;
+    --text: #f0f0f0;
+    --text2: #888;
+    --text3: #555;
+    --green: #4ade80;
+    --green-dim: #1a3a27;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+
+  /* PIN SCREEN */
+  .pin-screen {
+    min-height: 100dvh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 2rem; gap: 2rem;
+  }
+  .pin-screen.hidden { display: none; }
+  .app-name { font-size: 13px; letter-spacing: 0.15em; color: var(--text2); text-transform: uppercase; }
+  .pin-heading { font-size: 22px; font-weight: 600; color: var(--text); text-align: center; }
+  .pin-sub { font-size: 14px; color: var(--text2); text-align: center; margin-top: -1rem; }
+  .pin-dots { display: flex; gap: 14px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--border); transition: background 0.15s; }
+  .dot.filled { background: var(--green); }
+  .pin-err { font-size: 13px; color: #f87171; min-height: 18px; text-align: center; }
+  .numpad { display: grid; grid-template-columns: repeat(3, 72px); gap: 10px; }
+  .num-btn {
+    height: 72px; border-radius: 50%; border: none;
+    background: var(--bg3); color: var(--text); font-size: 22px; font-weight: 500;
+    cursor: pointer; transition: background 0.1s, transform 0.1s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .num-btn:active { background: var(--bg2); transform: scale(0.94); }
+  .num-btn.del { font-size: 14px; color: var(--text2); background: transparent; }
+  .num-btn.clr { font-size: 13px; color: var(--text2); background: transparent; }
+  .pin-setup-label { font-size: 12px; color: var(--text3); text-align: center; max-width: 240px; line-height: 1.6; }
+
+  /* MAIN APP */
+  .app { display: none; flex-direction: column; min-height: 100dvh; max-width: 480px; margin: 0 auto; }
+  .app.visible { display: flex; }
+
+  .top-bar {
+    padding: 16px 20px 12px;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; background: var(--bg); z-index: 10;
+  }
+  .top-date { font-size: 15px; font-weight: 600; color: var(--text); }
+  .top-day { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .top-actions { display: flex; gap: 8px; align-items: center; }
+  .icon-btn { background: none; border: none; color: var(--text2); cursor: pointer; padding: 4px; font-size: 20px; line-height: 1; }
+
+  /* TABS */
+  .tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 20px; gap: 0; }
+  .tab { flex: 1; padding: 12px 0; font-size: 13px; color: var(--text2); background: none; border: none; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.15s; }
+  .tab.active { color: var(--green); border-bottom-color: var(--green); }
+
+  /* TODAY TAB */
+  .tab-content { display: none; flex: 1; overflow-y: auto; padding: 20px; }
+  .tab-content.active { display: block; }
+
+  .section { margin-bottom: 24px; }
+  .section-label { font-size: 11px; letter-spacing: 0.08em; color: var(--text3); text-transform: uppercase; margin-bottom: 10px; }
+
+  /* WATER */
+  .water-card {
+    background: var(--bg2); border-radius: var(--radius); padding: 16px 20px;
+    display: flex; align-items: center; justify-content: space-between;
+    border: 1px solid var(--border);
+  }
+  .water-left { display: flex; align-items: center; gap: 12px; }
+  .water-icon { font-size: 22px; }
+  .water-label { font-size: 14px; color: var(--text); }
+  .water-goal { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .water-ctrl { display: flex; align-items: center; gap: 12px; }
+  .w-btn { width: 32px; height: 32px; border-radius: 50%; background: var(--bg3); border: 1px solid var(--border); color: var(--text); font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .w-btn:active { transform: scale(0.92); }
+  .water-num { font-size: 18px; font-weight: 600; min-width: 20px; text-align: center; }
+  .water-dots { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 10px; }
+  .wd { width: 10px; height: 10px; border-radius: 50%; background: var(--border); transition: background 0.2s; }
+  .wd.filled { background: #60a5fa; }
+
+  /* SLEEP */
+  .sleep-card { background: var(--bg2); border-radius: var(--radius); padding: 16px 20px; border: 1px solid var(--border); }
+  .sleep-row { display: flex; gap: 12px; align-items: flex-end; }
+  .sleep-field { flex: 1; }
+  .sleep-field label { font-size: 11px; color: var(--text2); display: block; margin-bottom: 6px; }
+  .sleep-field input[type=time] {
+    width: 100%; padding: 10px 12px; background: var(--bg3); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); color: var(--text); font-size: 15px;
+    -webkit-appearance: none; appearance: none;
+  }
+  .sleep-result { font-size: 13px; color: var(--green); font-weight: 500; white-space: nowrap; padding-bottom: 10px; min-width: 60px; text-align: right; }
+
+  /* CHECKLIST */
+  .check-list { display: flex; flex-direction: column; gap: 8px; }
+  .check-item {
+    background: var(--bg2); border-radius: var(--radius); padding: 14px 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    border: 1px solid var(--border); cursor: pointer; transition: border-color 0.15s;
+  }
+  .check-item.done { border-color: var(--green-dim); background: var(--green-dim); }
+  .check-left { display: flex; align-items: center; gap: 12px; }
+  .check-emoji { font-size: 18px; }
+  .check-name { font-size: 14px; color: var(--text); }
+  .check-circle {
+    width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border);
+    display: flex; align-items: center; justify-content: center; transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .check-item.done .check-circle { background: var(--green); border-color: var(--green); }
+  .check-tick { font-size: 13px; color: var(--bg); display: none; }
+  .check-item.done .check-tick { display: block; }
+
+  /* NOTE */
+  .note-box { background: var(--bg2); border-radius: var(--radius); border: 1px solid var(--border); overflow: hidden; }
+  .note-box textarea {
+    width: 100%; min-height: 100px; padding: 14px 16px;
+    background: transparent; border: none; color: var(--text); font-size: 14px;
+    line-height: 1.6; resize: none; font-family: inherit;
+  }
+  .note-box textarea::placeholder { color: var(--text3); }
+  .note-box textarea:focus { outline: none; }
+  .note-footer { padding: 8px 12px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
+  .save-btn { padding: 7px 16px; background: var(--green); color: #000; border: none; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .save-btn:active { transform: scale(0.96); }
+  .save-msg { font-size: 12px; color: var(--green); opacity: 0; transition: opacity 0.3s; }
+
+  /* CALENDAR TAB */
+  .cal-wrap { padding: 20px; }
+  .cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .cal-nav-btn { background: var(--bg3); border: 1px solid var(--border); color: var(--text); width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+  .cal-month-title { font-size: 15px; font-weight: 600; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .cal-hdr { font-size: 11px; color: var(--text3); text-align: center; padding: 4px 0; }
+  .cal-day-btn {
+    aspect-ratio: 1; border-radius: 50%; border: none; background: transparent;
+    font-size: 12px; color: var(--text2); cursor: pointer; position: relative;
+    display: flex; align-items: center; justify-content: center; flex-direction: column;
+    transition: background 0.1s;
+  }
+  .cal-day-btn.other { color: var(--text3); }
+  .cal-day-btn.today { color: var(--text); font-weight: 700; }
+  .cal-day-btn.today::after { content:''; position:absolute; bottom:4px; width:4px; height:4px; border-radius:50%; background:var(--green); }
+  .cal-day-btn.has-data { background: var(--bg3); color: var(--text); }
+  .cal-day-btn.full { background: var(--green-dim); color: var(--green); }
+  .cal-day-btn.selected { outline: 2px solid var(--green); outline-offset: 1px; }
+
+  .cal-summary { margin-top: 20px; background: var(--bg2); border-radius: var(--radius); border: 1px solid var(--border); padding: 16px; }
+  .cal-summary-title { font-size: 13px; font-weight: 600; margin-bottom: 12px; color: var(--text); }
+  .cal-row { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+  .cal-row:last-child { border-bottom: none; }
+  .cal-row-label { color: var(--text2); }
+  .cal-row-val { font-weight: 500; color: var(--text); }
+
+  .month-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  .stat-card { background: var(--bg2); border-radius: var(--radius-sm); border: 1px solid var(--border); padding: 14px; text-align: center; }
+  .stat-num { font-size: 24px; font-weight: 700; color: var(--green); }
+  .stat-label { font-size: 11px; color: var(--text2); margin-top: 4px; }
+
+  /* LOADING */
+  .loading { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 100; }
+  .loading.hidden { display: none; }
+  .spin { width: 24px; height: 24px; border: 2px solid var(--border); border-top-color: var(--green); border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .empty-note { font-size: 13px; color: var(--text3); text-align: center; padding: 12px 0; }
+
+  input[type=time]::-webkit-calendar-picker-indicator { filter: invert(0.6); }
+</style>
+</head>
+<body>
+
+<div class="loading" id="loading"><div class="spin"></div></div>
+
+<!-- PIN SCREEN -->
+<div class="pin-screen" id="pin-screen">
+  <div class="app-name">My Journal</div>
+  <div>
+    <div class="pin-heading" id="pin-heading">สร้าง PIN ของคุณ</div>
+    <div class="pin-sub" id="pin-sub" style="margin-top:6px">ตั้ง PIN 4 หลักเพื่อเข้าใช้งาน</div>
+  </div>
+  <div class="pin-dots" id="pin-dots">
+    <div class="dot" id="dot0"></div><div class="dot" id="dot1"></div>
+    <div class="dot" id="dot2"></div><div class="dot" id="dot3"></div>
+  </div>
+  <div class="pin-err" id="pin-err"></div>
+  <div>
+    <div class="numpad">
+      <button class="num-btn" onclick="np('1')">1</button>
+      <button class="num-btn" onclick="np('2')">2</button>
+      <button class="num-btn" onclick="np('3')">3</button>
+      <button class="num-btn" onclick="np('4')">4</button>
+      <button class="num-btn" onclick="np('5')">5</button>
+      <button class="num-btn" onclick="np('6')">6</button>
+      <button class="num-btn" onclick="np('7')">7</button>
+      <button class="num-btn" onclick="np('8')">8</button>
+      <button class="num-btn" onclick="np('9')">9</button>
+      <button class="num-btn clr" onclick="np('clr')">ล้าง</button>
+      <button class="num-btn" onclick="np('0')">0</button>
+      <button class="num-btn del" onclick="np('del')">⌫</button>
+    </div>
+  </div>
+  <div class="pin-setup-label" id="pin-setup-label">PIN จะใช้สำหรับล็อกข้อมูลของคุณ<br>ข้อมูลเซฟบนคลาวด์ ใช้ได้ทุกอุปกรณ์</div>
+</div>
+
+<!-- MAIN APP -->
+<div class="app" id="app">
+  <div class="top-bar">
+    <div>
+      <div class="top-date" id="top-date"></div>
+      <div class="top-day" id="top-day"></div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" onclick="doLogout()" title="ออก">🔒</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('today')">วันนี้</button>
+    <button class="tab" onclick="switchTab('calendar')">ปฏิทิน</button>
+  </div>
+
+  <!-- TODAY -->
+  <div class="tab-content active" id="tab-today">
+    <div class="section">
+      <div class="section-label">น้ำดื่ม</div>
+      <div class="water-card">
+        <div class="water-left">
+          <span class="water-icon">💧</span>
+          <div>
+            <div class="water-label">แก้วน้ำวันนี้</div>
+            <div class="water-goal">เป้าหมาย 8 แก้ว</div>
+          </div>
+        </div>
+        <div class="water-ctrl">
+          <button class="w-btn" onclick="changeWater(-1)">−</button>
+          <span class="water-num" id="water-num">0</span>
+          <button class="w-btn" onclick="changeWater(1)">+</button>
+        </div>
+      </div>
+      <div class="water-dots" id="water-dots"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">การนอน</div>
+      <div class="sleep-card">
+        <div class="sleep-row">
+          <div class="sleep-field">
+            <label>เวลานอน</label>
+            <input type="time" id="sleep-start" onchange="calcSleep()">
+          </div>
+          <div class="sleep-field">
+            <label>เวลาตื่น</label>
+            <input type="time" id="sleep-end" onchange="calcSleep()">
+          </div>
+          <div class="sleep-result" id="sleep-result">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">กิจกรรม</div>
+      <div class="check-list">
+        <div class="check-item" id="ci-exercise" onclick="toggleCheck('exercise')">
+          <div class="check-left"><span class="check-emoji">🏃</span><span class="check-name">ออกกำลังกาย</span></div>
+          <div class="check-circle"><span class="check-tick">✓</span></div>
+        </div>
+        <div class="check-item" id="ci-reading" onclick="toggleCheck('reading')">
+          <div class="check-left"><span class="check-emoji">📖</span><span class="check-name">อ่านหนังสือ</span></div>
+          <div class="check-circle"><span class="check-tick">✓</span></div>
+        </div>
+        <div class="check-item" id="ci-me" onclick="toggleCheck('me')">
+          <div class="check-left"><span class="check-emoji">✨</span><span class="check-name">เวลาส่วนตัว</span></div>
+          <div class="check-circle"><span class="check-tick">✓</span></div>
+        </div>
+        <div class="check-item" id="ci-vitamin" onclick="toggleCheck('vitamin')">
+          <div class="check-left"><span class="check-emoji">💊</span><span class="check-name">กินวิตามิน</span></div>
+          <div class="check-circle"><span class="check-tick">✓</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">บันทึกวันนี้</div>
+      <div class="note-box">
+        <textarea id="note-text" placeholder="เขียนอะไรก็ได้..." rows="4"></textarea>
+        <div class="note-footer">
+          <span class="save-msg" id="save-msg">บันทึกแล้ว ✓</span>
+          <button class="save-btn" onclick="saveAll()">บันทึก</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CALENDAR -->
+  <div class="tab-content" id="tab-calendar">
+    <div class="cal-wrap">
+      <div class="cal-nav">
+        <button class="cal-nav-btn" onclick="changeMonth(-1)">‹</button>
+        <div class="cal-month-title" id="cal-month-title"></div>
+        <button class="cal-nav-btn" onclick="changeMonth(1)">›</button>
+      </div>
+      <div class="cal-grid" id="cal-grid"></div>
+
+      <div class="month-stats">
+        <div class="stat-card"><div class="stat-num" id="stat-logged">0</div><div class="stat-label">วันที่บันทึก</div></div>
+        <div class="stat-card"><div class="stat-num" id="stat-exercise">0</div><div class="stat-label">วันออกกำลังกาย</div></div>
+        <div class="stat-card"><div class="stat-num" id="stat-water">0</div><div class="stat-label">วันดื่มน้ำครบ</div></div>
+        <div class="stat-card"><div class="stat-num" id="stat-sleep">0.0</div><div class="stat-label">ชม.นอนเฉลี่ย</div></div>
+      </div>
+
+      <div class="cal-summary" id="cal-summary" style="display:none">
+        <div class="cal-summary-title" id="cal-summary-title"></div>
+        <div id="cal-summary-rows"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://fezfxhoewxhpbgfiebzk.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_Uwjc7zW8xlMdATjfVrwuSw_xBZ3dEAd';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const MONTHS_TH = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+const DAYS_TH = ['อา','จ','อ','พ','พฤ','ศ','ส'];
+const DAY_NAMES = ['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
+
+let pinBuf = '', pinMode = 'setup', tempPin = '', userId = null;
+let allData = {}, calDate = new Date(), selectedDate = null;
+let autoSaveTimer = null;
+
+function dateKey(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function todayKey(){ return dateKey(new Date()); }
+
+async function init(){
+  document.getElementById('loading').classList.add('hidden');
+  const saved = localStorage.getItem('journal_user');
+  if(saved){ userId = saved; pinMode='login'; document.getElementById('pin-heading').textContent='ยินดีต้อนรับกลับ'; document.getElementById('pin-sub').textContent='กรอก PIN เพื่อเข้าใช้งาน'; document.getElementById('pin-setup-label').textContent=''; }
+}
+
+function np(v){
+  if(v==='clr'){ pinBuf=''; updateDots(); return; }
+  if(v==='del'){ pinBuf=pinBuf.slice(0,-1); updateDots(); document.getElementById('pin-err').textContent=''; return; }
+  if(pinBuf.length>=4) return;
+  pinBuf+=v; updateDots();
+  if(pinBuf.length===4) setTimeout(processPin,80);
+}
+
+function updateDots(){
+  for(let i=0;i<4;i++) document.getElementById('dot'+i).classList.toggle('filled', i<pinBuf.length);
+}
+
+async function processPin(){
+  const entered = pinBuf; pinBuf=''; updateDots();
+  document.getElementById('loading').classList.remove('hidden');
+  try{
+    if(pinMode==='setup'){
+      if(!tempPin){ tempPin=entered; document.getElementById('pin-heading').textContent='ยืนยัน PIN'; document.getElementById('pin-sub').textContent='กรอก PIN อีกครั้ง'; document.getElementById('loading').classList.add('hidden'); return; }
+      if(entered!==tempPin){ tempPin=''; document.getElementById('pin-err').textContent='PIN ไม่ตรงกัน ลองใหม่'; document.getElementById('pin-heading').textContent='สร้าง PIN ของคุณ'; document.getElementById('pin-sub').textContent='ตั้ง PIN 4 หลักเพื่อเข้าใช้งาน'; document.getElementById('loading').classList.add('hidden'); return; }
+      const uname = 'user_'+Date.now();
+      const {data,error} = await sb.from('users').insert({username:uname, pin:entered}).select().single();
+      if(error) throw error;
+      userId = data.id; localStorage.setItem('journal_user', userId);
+      await enterApp();
+    } else {
+      const {data,error} = await sb.from('users').select().eq('id',userId).single();
+      if(error||!data){ document.getElementById('pin-err').textContent='ไม่พบผู้ใช้'; document.getElementById('loading').classList.add('hidden'); return; }
+      if(data.pin!==entered){ document.getElementById('pin-err').textContent='PIN ไม่ถูกต้อง'; document.getElementById('loading').classList.add('hidden'); return; }
+      await enterApp();
+    }
+  }catch(e){ document.getElementById('pin-err').textContent='เกิดข้อผิดพลาด: '+e.message; document.getElementById('loading').classList.add('hidden'); }
+}
+
+async function enterApp(){
+  await loadAllData();
+  document.getElementById('pin-screen').classList.add('hidden');
+  document.getElementById('app').classList.add('visible');
+  setupTodayUI();
+  renderCalendar();
+  document.getElementById('loading').classList.add('hidden');
+}
+
+async function loadAllData(){
+  const {data} = await sb.from('journal_entries').select().eq('user_id', userId);
+  allData = {};
+  if(data) data.forEach(r=>{ allData[r.date]=r.data; });
+}
+
+async function upsertDay(dk, dayData){
+  const existing = await sb.from('journal_entries').select('id').eq('user_id',userId).eq('date',dk).single();
+  if(existing.data){
+    await sb.from('journal_entries').update({data:dayData}).eq('user_id',userId).eq('date',dk);
+  } else {
+    await sb.from('journal_entries').insert({user_id:userId, date:dk, data:dayData});
+  }
+  allData[dk] = dayData;
+}
+
+function setupTodayUI(){
+  const now = new Date();
+  document.getElementById('top-date').textContent = `${now.getDate()} ${MONTHS_TH[now.getMonth()]} ${now.getFullYear()+543}`;
+  document.getElementById('top-day').textContent = `วัน${DAY_NAMES[now.getDay()]}`;
+  const tk = todayKey();
+  const d = allData[tk]||{};
+  document.getElementById('water-num').textContent = d.water||0;
+  renderWaterDots(d.water||0);
+  document.getElementById('sleep-start').value = d.sleepStart||'';
+  document.getElementById('sleep-end').value = d.sleepEnd||'';
+  updateSleepResult(d.sleepStart, d.sleepEnd);
+  ['exercise','reading','me','vitamin'].forEach(k=>{ document.getElementById('ci-'+k).classList.toggle('done', !!d[k]); });
+  document.getElementById('note-text').value = d.note||'';
+  selectedDate = tk;
+}
+
+function renderWaterDots(n){
+  const c = document.getElementById('water-dots');
+  c.innerHTML = '';
+  for(let i=0;i<8;i++){ const d=document.createElement('div'); d.className='wd'+(i<n?' filled':''); c.appendChild(d); }
+}
+
+function getTodayData(){
+  const tk = todayKey();
+  return Object.assign({}, allData[tk]||{});
+}
+
+function changeWater(n){
+  const d = getTodayData();
+  d.water = Math.max(0, (d.water||0)+n);
+  document.getElementById('water-num').textContent = d.water;
+  renderWaterDots(d.water);
+  scheduleSave(d);
+}
+
+function toggleCheck(k){
+  const d = getTodayData();
+  d[k] = !d[k];
+  document.getElementById('ci-'+k).classList.toggle('done', d[k]);
+  scheduleSave(d);
+}
+
+function calcSleep(){
+  const s = document.getElementById('sleep-start').value;
+  const e = document.getElementById('sleep-end').value;
+  updateSleepResult(s,e);
+  if(s&&e){
+    const d = getTodayData();
+    d.sleepStart=s; d.sleepEnd=e;
+    let [sh,sm]=s.split(':').map(Number); let [eh,em]=e.split(':').map(Number);
+    let mins=(eh*60+em)-(sh*60+sm); if(mins<0) mins+=1440;
+    d.sleepHours = Math.round(mins/60*10)/10;
+    scheduleSave(d);
+  }
+}
+
+function updateSleepResult(s,e){
+  if(!s||!e){ document.getElementById('sleep-result').textContent='—'; return; }
+  let [sh,sm]=s.split(':').map(Number); let [eh,em]=e.split(':').map(Number);
+  let mins=(eh*60+em)-(sh*60+sm); if(mins<0) mins+=1440;
+  document.getElementById('sleep-result').textContent = Math.floor(mins/60)+'ช '+(mins%60)+'น';
+}
+
+function scheduleSave(dayData){
+  const tk = todayKey();
+  allData[tk] = dayData;
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(()=>{ upsertDay(tk, dayData); renderCalendar(); }, 1200);
+}
+
+async function saveAll(){
+  const d = getTodayData();
+  d.note = document.getElementById('note-text').value;
+  await upsertDay(todayKey(), d);
+  renderCalendar();
+  const msg = document.getElementById('save-msg');
+  msg.style.opacity='1'; setTimeout(()=>msg.style.opacity='0',2000);
+}
+
+function switchTab(t){
+  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active', ['today','calendar'][i]===t));
+  document.getElementById('tab-today').classList.toggle('active', t==='today');
+  document.getElementById('tab-calendar').classList.toggle('active', t==='calendar');
+  if(t==='calendar') renderCalendar();
+}
+
+function dayScore(d){ let s=0; if((d.water||0)>=8)s++; if((d.sleepHours||0)>=7)s++; if(d.exercise)s++; return s; }
+
+function renderCalendar(){
+  const y=calDate.getFullYear(), m=calDate.getMonth();
+  document.getElementById('cal-month-title').textContent = `${MONTHS_TH[m]} ${y+543}`;
+  const grid = document.getElementById('cal-grid');
+  grid.innerHTML = '';
+  DAYS_TH.forEach(d=>{ const el=document.createElement('div'); el.className='cal-hdr'; el.textContent=d; grid.appendChild(el); });
+  const first=new Date(y,m,1).getDay();
+  const total=new Date(y,m+1,0).getDate();
+  const todayStr=todayKey();
+  let logged=0,exDays=0,waterDays=0,sleepTotal=0,sleepCount=0;
+  const daysInMonth=new Date(y,m+1,0).getDate();
+  for(let d=1;d<=daysInMonth;d++){
+    const dk=dateKey(new Date(y,m,d));
+    const dd=allData[dk];
+    if(dd&&Object.keys(dd).length>0) logged++;
+    if(dd&&dd.exercise) exDays++;
+    if(dd&&(dd.water||0)>=8) waterDays++;
+    if(dd&&dd.sleepHours){ sleepTotal+=dd.sleepHours; sleepCount++; }
+  }
+  document.getElementById('stat-logged').textContent=logged;
+  document.getElementById('stat-exercise').textContent=exDays;
+  document.getElementById('stat-water').textContent=waterDays;
+  document.getElementById('stat-sleep').textContent=sleepCount?(sleepTotal/sleepCount).toFixed(1):'0.0';
+  for(let i=0;i<first;i++){ const el=document.createElement('button'); el.className='cal-day-btn other'; grid.appendChild(el); }
+  for(let d=1;d<=total;d++){
+    const dt=new Date(y,m,d); const dk=dateKey(dt);
+    const el=document.createElement('button'); el.className='cal-day-btn'; el.textContent=d;
+    const dd=allData[dk];
+    if(dd&&Object.keys(dd).some(k=>dd[k])){ const sc=dayScore(dd); el.classList.add(sc>=3?'full':'has-data'); }
+    if(dk===todayStr) el.classList.add('today');
+    if(dk===selectedDate) el.classList.add('selected');
+    el.onclick=()=>{ selectedDate=dk; document.querySelectorAll('.cal-day-btn').forEach(x=>x.classList.remove('selected')); el.classList.add('selected'); showCalSummary(dk); };
+    grid.appendChild(el);
+  }
+  if(selectedDate) showCalSummary(selectedDate);
+}
+
+function showCalSummary(dk){
+  const box = document.getElementById('cal-summary');
+  const dt = new Date(dk+'T00:00:00');
+  document.getElementById('cal-summary-title').textContent = `${dt.getDate()} ${MONTHS_TH[dt.getMonth()]} ${dt.getFullYear()+543}`;
+  const d = allData[dk];
+  const rows = document.getElementById('cal-summary-rows');
+  if(!d||Object.keys(d).length===0){ rows.innerHTML='<div class="empty-note">ยังไม่มีข้อมูล</div>'; box.style.display='block'; return; }
+  let html='';
+  if(d.water!==undefined) html+=row('💧 น้ำ', d.water+' แก้ว');
+  if(d.sleepHours) html+=row('🌙 นอน', d.sleepHours+' ชม.');
+  if(d.sleepStart&&d.sleepEnd) html+=row('⏰ เวลา', d.sleepStart+' – '+d.sleepEnd);
+  if(d.exercise) html+=row('🏃 ออกกำลังกาย','✓');
+  if(d.reading) html+=row('📖 อ่านหนังสือ','✓');
+  if(d.me) html+=row('✨ เวลาส่วนตัว','✓');
+  if(d.vitamin) html+=row('💊 วิตามิน','✓');
+  if(d.note) html+=`<div style="margin-top:8px;font-size:12px;color:#888;border-top:1px solid #2e2e2e;padding-top:8px">${d.note.slice(0,120)}${d.note.length>120?'…':''}</div>`;
+  rows.innerHTML = html||'<div class="empty-note">ยังไม่มีข้อมูล</div>';
+  box.style.display='block';
+}
+
+function row(label, val){ return `<div class="cal-row"><span class="cal-row-label">${label}</span><span class="cal-row-val">${val}</span></div>`; }
+
+function changeMonth(n){ calDate.setMonth(calDate.getMonth()+n); renderCalendar(); }
+
+function doLogout(){ if(confirm('ออกจากระบบ?')){ localStorage.removeItem('journal_user'); location.reload(); } }
+
+init();
+</script>
+</body>
+</html>
